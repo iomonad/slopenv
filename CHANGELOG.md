@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - `base/Dockerfile` labels the core image `io.slopenv.image=true`, and every agent inherits it (so an image that a rebuild has stripped of its name can still be recognised as ours and thrown out. Images built before this change carry no label and are only recognised by name)
 
 ### Changed
+- `configs/SLOPENV.md` now tells agents there is no systemd, no openrc, no init of any kind, only `tini` as PID 1 (agents kept typing `sudo systemctl start postgresql` in a container that has neither `sudo` nor systemd, then debugging the D-Bus error with real enthusiasm. They are now told to start their daemons by hand and log to a file, like it's 1995. `install.sh` still never overwrites an existing `~/.slopenv/AGENTS.md`, so if you already have one, copy the line yourself, or delete the file and run `install.sh` again)
 - A successful pull (`-u` or the stale-image prompt) now removes the image it replaced, once nothing names it anymore (each pull used to leave its predecessor behind as an anonymous few hundred megabytes. An image still used by a session or kept by a `build.sh` tag is left alone, because cleaning up is no excuse for pulling the rug from under a running agent)
 
 ## 0.3.1 - 2026-12-20

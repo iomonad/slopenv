@@ -13,6 +13,7 @@ You are running inside **slopenv**, a sandbox built because nobody trusts you wi
 
 - No root. No `sudo`. All Linux capabilities are dropped, `no-new-privileges` is set, and you get at most 512 processes. A fork bomb will be politely declined.
 - `apk add` will fail. Do not try, and do not try to work around it. Use mise (below).
+- There is no systemd, no openrc, no init at all: PID 1 is `tini`, which reaps zombies, forwards signals and does nothing else. `systemctl`, `service`, `rc-service` and `journalctl` are missing or useless, so do not reach for them. If a task needs a daemon (a database, a dev server), start it yourself, in the foreground or in the background, and send its logs to a file. It dies with the container.
 - Nothing survives the container except:
   - the project directory,
   - `/workspace/.mise` (toolchains, when persistence is on),
