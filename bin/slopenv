@@ -251,6 +251,8 @@ if [ "$use_persistence" -eq 1 ]; then
   persist_base="${HOME}/.slopenv"
   mkdir -p "$persist_base/agents/${agent}"
   persist_dir="$persist_base/agents/${agent}"
+  # mise toolchains are shared by every agent
+  mkdir -p "$persist_base/mise"
 fi
 
 run_args=(
@@ -269,6 +271,7 @@ run_args=(
 
 if [ -n "$persist_dir" ]; then
   run_args+=(-v "$persist_dir:/workspace/.agent-persist")
+  run_args+=(-v "$persist_base/mise:/workspace/.mise")
 fi
 
 if [ "$runtime" = "podman" ]; then

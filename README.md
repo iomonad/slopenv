@@ -59,6 +59,8 @@ Agent images are built by the release workflow and pulled from `ghcr.io` on requ
 
 By default, slopenv persists agent configuration in the current user's home directory under `~/.slopenv/agents/<agent-name>/`. This directory is mounted into the container and symlinked to the agent's expected configuration locations, so authentication and settings persist across runs. Use `-x` to run without persistence.
 
+The core image ships no language runtime, only [mise](https://mise.jdx.dev). Agents install what they need (`mise use -g python@3.12`, `mise use -g node@lts`) and the shims are already on `PATH`. With persistence on, installed toolchains live in `~/.slopenv/mise/`, shared by all agents, so the next run does not download Python again. With `-x`, they die with the container.
+
 ## Agents & Free Tier
 
 - `opencode` (default): Provider-agnostic. You can use local models (e.g., [Ollama](https://ollama.com/)) or free models from providers like [OpenRouter](https://www.openrouter.ai/) without a paid Anthropic subscription. Some providers may require API keys or have rate limits. Authentication and provider configuration are handled inside OpenCode within the container.

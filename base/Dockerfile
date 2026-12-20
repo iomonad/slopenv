@@ -7,7 +7,7 @@ RUN apk add --no-cache \
     bash \
     curl \
     jq \
-    python3 \
+    mise \
     git \
     github-cli
 
@@ -18,3 +18,10 @@ WORKDIR /workspace
 ENV LANG=C.UTF-8 \
     TERM=xterm-256color \
     HOME=/workspace
+
+# mise installs whatever toolchain the agent wants, under a top-level dir so
+# the launcher can bind-mount it without spawning root-owned parents
+ENV MISE_DATA_DIR=/workspace/.mise \
+    MISE_YES=1 \
+    MISE_TRUSTED_CONFIG_PATHS=/workspace
+ENV PATH="/workspace/.mise/shims:$PATH"
