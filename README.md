@@ -24,11 +24,12 @@ If the install directory isn't in your `PATH`, add it to your shell rc as sugges
 Run an agent in a sandboxed environment:
 
 ```bash
-slopenv [-a agent] [-x] [-l] [-L] [-u] [-v] [directory]
-# or from repo: ./bin/slopenv [-a agent] [-x] [-l] [-L] [-u] [-v] [directory]
+slopenv [-a agent] [-i file] [-x] [-l] [-L] [-u] [-v] [directory]
+# or from repo: ./bin/slopenv [-a agent] [-i file] [-x] [-l] [-L] [-u] [-v] [directory]
 ```
 
 - `-a agent` - Agent type to use (default: `opencode`). See [Available Agents](#available-agents).
+- `-i file` - Instructions file injected into the agent (default: `~/.slopenv/AGENTS.md`, if it exists). See [Agent instructions](#agent-instructions).
 - `-x` - Disable persistence (by default, agent configuration is persisted)
 - `-l` - List available agents
 - `-L` - List active sessions with their uptime
@@ -60,6 +61,21 @@ Agent images are built by the release workflow and pulled from `ghcr.io` on requ
 By default, slopenv persists agent configuration in the current user's home directory under `~/.slopenv/agents/<agent-name>/`. This directory is mounted into the container and symlinked to the agent's expected configuration locations, so authentication and settings persist across runs. Use `-x` to run without persistence.
 
 The core image ships no language runtime, only [mise](https://mise.jdx.dev). Agents install what they need (`mise use -g python@3.12`, `mise use -g node@lts`) and the shims are already on `PATH`. With persistence on, installed toolchains live in `~/.slopenv/mise/`, shared by all agents, so the next run does not download Python again. With `-x`, they die with the container.
+
+### Agent instructions
+
+Write your house rules once in `~/.slopenv/AGENTS.md` and every agent, in every project, gets them. Point `-i` at another file to use that instead. The default is optional and skipped quietly when missing. A file passed with `-i` that does not exist is an error, since you asked for it.
+
+The file is mounted read-only at `/workspace/.slopenv-AGENTS.md`, then linked into each agent's user-level instructions at startup:
+
+- `claude-code`: `~/.claude/CLAUDE.md`
+- `opencode`: `~/.config/opencode/AGENTS.md`
+
+The project's own `AGENTS.md`/`CLAUDE.md` is still read on top of it. Read-only means the agent can read the rules but cannot "improve" them. It works with and without `-x`.
+
+With persistence on, those paths sit inside `~/.slopenv/agents/<agent>/`. A hand-written `CLAUDE.md` or `AGENTS.md` you left there gets replaced by the link, so move its contents into `~/.slopenv/AGENTS.md`. When there is no file to inject, the link from an earlier run is removed and your own files are left alone.
+
+`install.sh` seeds `~/.slopenv/AGENTS.md` from [`configs/SLOPENV.md`](configs/SLOPENV.md) when you have none: a short briefing telling the agent it lives in a sandbox, what it cannot do, and to install toolchains with mise instead of hunting for a `sudo` that is not there. An existing file is never overwritten, so edit it freely.
 
 ## Agents & Free Tier
 

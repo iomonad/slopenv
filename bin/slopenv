@@ -3,12 +3,15 @@
 agent="opencode"
 use_persistence=1
 update=0
+# Shared instructions for every agent; the default is optional, an explicit -i is not
+instructions=""
+instructions_default="${HOME}/.slopenv/AGENTS.md"
 AVAILABLE_AGENTS="opencode claude-code"
 # Replaced by build.sh in dist/slopenv, the copy a release ships
 SLOPENV_VERSION=""
 
 usage() {
-  echo "Usage: $(basename "$0") [-a agent] [-x] [-l] [-L] [-u] [-v] [directory]" >&2
+  echo "Usage: $(basename "$0") [-a agent] [-i file] [-x] [-l] [-L] [-u] [-v] [directory]" >&2
   exit 1
 }
 
@@ -169,10 +172,13 @@ image_is_stale() {
   [ $(( $(date +%s) - 10#$stamp )) -gt "$UPDATE_MAX_AGE" ]
 }
 
-while getopts "a:xlLhvu" opt; do
+while getopts "a:i:xlLhvu" opt; do
   case "$opt" in
     a)
       agent="$OPTARG"
+      ;;
+    i)
+      instructions="$OPTARG"
       ;;
     x)
       use_persistence=0
@@ -211,6 +217,19 @@ if [ ! -d "$workdir" ]; then
   exit 1
 fi
 workdir="$(cd "$workdir" && pwd)"
+
+# Instructions: an explicit -i must exist, the default may not
+if [ -n "$instructions" ]; then
+  if [ ! -f "$instructions" ] || [ ! -r "$instructions" ]; then
+    echo "Error: instructions file '$instructions' does not exist or is not readable" >&2
+    exit 1
+  fi
+elif [ -f "$instructions_default" ] && [ -r "$instructions_default" ]; then
+  instructions="$instructions_default"
+fi
+if [ -n "$instructions" ]; then
+  instructions="$(cd "$(dirname "$instructions")" && pwd)/$(basename "$instructions")"
+fi
 
 # Validate agent
 valid_agent=0
@@ -274,6 +293,14 @@ if [ -n "$persist_dir" ]; then
   run_args+=(-v "$persist_base/mise:/workspace/.mise")
 fi
 
+# Mounted as a file at the top of $HOME, not at the agent's own path: claude's
+# startup deletes ~/.claude, and a mount under ~/.config would have the runtime
+# create ~/.config as root. The startup script links it into place instead
+instr_mount="/workspace/.slopenv-AGENTS.md"
+if [ -n "$instructions" ]; then
+  run_args+=(-v "$instructions:$instr_mount:ro")
+fi
+
 if [ "$runtime" = "podman" ]; then
   # Rootless podman maps --user to a subuid that cannot write the mounts, keep-id maps it to the host user
   if [ "$(podman info --format '{{.Host.Security.Rootless}}' 2>/dev/null)" = "true" ]; then
@@ -283,26 +310,40 @@ if [ "$runtime" = "podman" ]; then
   run_args+=(--security-opt label=disable)
 fi
 
-if [ -n "$persist_dir" ]; then
-  case "$agent" in
-    claude-code)
-      exec "$runtime" run "${run_args[@]}" --entrypoint /bin/sh "$image" -c "mkdir -p /workspace/.agent-persist/claude && rm -rf /workspace/.claude && ln -s /workspace/.agent-persist/claude /workspace/.claude && ln -snf /workspace/.agent-persist/claude.json /workspace/.claude.json && cd $target_dir && exec /sbin/tini -- claude"
-      ;;
-    opencode)
-      exec "$runtime" run "${run_args[@]}" --entrypoint /bin/sh "$image" -c "mkdir -p /workspace/.agent-persist && mkdir -p /workspace/.config /workspace/.local/share /workspace/.local/state /workspace/.cache && ln -snf /workspace/.agent-persist /workspace/.config/opencode && ln -snf /workspace/.agent-persist /workspace/.local/share/opencode && ln -snf /workspace/.agent-persist /workspace/.local/state/opencode && exec /sbin/tini -- opencode -c $target_dir"
-      ;;
-    *)
-      exec "$runtime" run "${run_args[@]}" --entrypoint /bin/sh "$image" -c "mkdir -p /workspace/.agent-persist && mkdir -p /workspace/.config && for d in /workspace/.$agent /workspace/.config/$agent; do { [ -d \"\$d\" ] && [ ! -L \"\$d\" ]; } || ln -snf /workspace/.agent-persist \"\$d\"; done && exec /sbin/tini -- $agent $target_dir"
-      ;;
-  esac
-else
-  case "$agent" in
+# The container starts through a small shell script: persistence links, then
+# instruction links, then the agent itself
+persist_cmd=""
+instr_target=""
+case "$agent" in
+  claude-code)
+    [ -n "$persist_dir" ] && persist_cmd="mkdir -p /workspace/.agent-persist/claude && rm -rf /workspace/.claude && ln -s /workspace/.agent-persist/claude /workspace/.claude && ln -snf /workspace/.agent-persist/claude.json /workspace/.claude.json && "
+    instr_target="/workspace/.claude/CLAUDE.md"
     # claude takes a positional arg as the first prompt, not a directory
-    claude-code)
-      exec "$runtime" run "${run_args[@]}" -w "$target_dir" "$image"
-      ;;
-    *)
-      exec "$runtime" run "${run_args[@]}" "$image" $target_dir
-      ;;
-  esac
+    launch_cmd="cd $target_dir && exec /sbin/tini -- claude"
+    ;;
+  opencode)
+    if [ -n "$persist_dir" ]; then
+      persist_cmd="mkdir -p /workspace/.agent-persist && mkdir -p /workspace/.config /workspace/.local/share /workspace/.local/state /workspace/.cache && ln -snf /workspace/.agent-persist /workspace/.config/opencode && ln -snf /workspace/.agent-persist /workspace/.local/share/opencode && ln -snf /workspace/.agent-persist /workspace/.local/state/opencode && "
+      launch_cmd="exec /sbin/tini -- opencode -c $target_dir"
+    else
+      launch_cmd="exec /sbin/tini -- opencode $target_dir"
+    fi
+    instr_target="/workspace/.config/opencode/AGENTS.md"
+    ;;
+  *)
+    [ -n "$persist_dir" ] && persist_cmd="mkdir -p /workspace/.agent-persist && mkdir -p /workspace/.config && for d in /workspace/.$agent /workspace/.config/$agent; do { [ -d \"\$d\" ] && [ ! -L \"\$d\" ]; } || ln -snf /workspace/.agent-persist \"\$d\"; done && "
+    launch_cmd="exec /sbin/tini -- $agent $target_dir"
+    ;;
+esac
+
+# Link the instructions in, or drop a link a previous run left in the persisted config
+instr_cmd=""
+if [ -n "$instr_target" ]; then
+  if [ -n "$instructions" ]; then
+    instr_cmd="mkdir -p $(dirname "$instr_target") && ln -snf $instr_mount $instr_target && "
+  else
+    instr_cmd="{ [ \"\$(readlink $instr_target)\" != $instr_mount ] || rm -f $instr_target; } && "
+  fi
 fi
+
+exec "$runtime" run "${run_args[@]}" --entrypoint /bin/sh "$image" -c "$persist_cmd$instr_cmd$launch_cmd"

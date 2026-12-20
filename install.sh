@@ -32,6 +32,15 @@ chmod +x "$INSTALL_DIR/slopenv"
 
 echo "Installed slopenv to $INSTALL_DIR/slopenv"
 
+# Seed the default agent instructions, never overwrite the user's own
+INSTR_SRC="$SCRIPT_DIR/configs/SLOPENV.md"
+INSTR_DST="$HOME/.slopenv/AGENTS.md"
+if [ -f "$INSTR_SRC" ] && [ ! -e "$INSTR_DST" ]; then
+  mkdir -p "$(dirname "$INSTR_DST")"
+  cp "$INSTR_SRC" "$INSTR_DST"
+  echo "Installed default agent instructions to $INSTR_DST"
+fi
+
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
   *)
