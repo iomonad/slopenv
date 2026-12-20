@@ -7,15 +7,38 @@ All notable changes to this project will be documented in this file.
 ### Added
 - `bin/slopenv -p` prunes old slopenv images (every `build.sh` run left another set of `:<commit>` images behind, and every pull left the previous `:latest` lying around without a name, so the disk ended up holding a full fossil record of agents nobody runs anymore. `-p` removes every `ghcr.io/iomonad/slopenv/*` image not tagged `:latest`, plus unnamed leftovers carrying the new `io.slopenv.image` label. It never forces: `:latest` stays, images a container still uses stay, and your own images built `FROM` core stay, label or not. Pruning by hand is the price of a tool that refuses to guess)
 - `base/Dockerfile` labels the core image `io.slopenv.image=true`, and every agent inherits it (so an image that a rebuild has stripped of its name can still be recognised as ours and thrown out. Images built before this change carry no label and are only recognised by name)
-- `configs/SLOPENV.md`, the default agent instructions, seeded into `~/.slopenv/AGENTS.md` by `install.sh` when you have none (agents kept waking up in the container and trying `sudo apk add python3` like it was their first day on the job. The file now tells them where they are, that the project is the only host directory they get, that root, capabilities and `apk` are off the table, and that toolchains come from `mise use`. An existing `~/.slopenv/AGENTS.md` is never overwritten, because your house rules outrank ours)
-- `bin/slopenv -i <file>` injects one instructions file into every agent, `~/.slopenv/AGENTS.md` by default (because writing "do not push, do not commit, do not touch my dotfiles" in every project is how you find out you forgot one project. The file is mounted read-only and linked to `~/.claude/CLAUDE.md` or `~/.config/opencode/AGENTS.md` at startup, so the agent reads the rules and cannot edit them. A missing default file is skipped quietly, and a missing `-i` file is an error. With persistence on, the link replaces any hand-written file of the same name in `~/.slopenv/agents/<agent>/`. `-x` runs now go through the same small startup script as everyone else, so they get the rules too)
-- `base/Dockerfile` adds `mise` instead of `python3` (the core image no longer picks a favourite language for the agents. They now run `mise use python@3.12`, or `node`, or whatever this week's framework demands, and download it themselves, like grown-ups. Shims are on `PATH`, prompts are off, and project `mise.toml` files are trusted, because the agent was going to run that code anyway. Toolchains land in `~/.slopenv/mise`, shared by every agent, so Python is downloaded once instead of every session. `-x` makes them forget, as usual. The `python3` package that briefly lived here was never released, and nobody will miss it)
-- `bin/slopenv` and `build.sh` use podman when the host has a working one, and docker otherwise (no daemon, no root, no group to be added to: the sandbox for untrusted robots finally stops requiring a root-owned socket. Rootless podman gets `--userns=keep-id` so the agent can write to the project it was asked to edit, and `--security-opt label=disable` so SELinux lets the mounts through without relabeling your files. A podman that is installed but broken falls back to docker with a warning. `SLOPENV_RUNTIME=podman|docker` overrides the guess, and the workflows set it to `docker`, because the runners ship both and one image store per pipeline is plenty. The two runtimes share no images, so switching means rebuilding or pulling again. Docker behaves exactly as before, daemon nagging included)
-- `bin/slopenv` drops every Linux capability, sets `no-new-privileges` and caps the container at 512 processes (agents were running with the default capability set, which is a generous amount of power for a program that mostly edits Markdown. Agents do not need root tricks, so they no longer get them)
-- `.github/workflows/weekly.yml` rebuilds and pushes every image each Sunday, and can be run by hand (the agents re-run their upstream installers on every build, so a week-old image is a fossil, and `:latest` now has a pulse. Packages still start private and must be made public by hand, because GitHub enjoys making you click things twice)
 
 ### Changed
 - A successful pull (`-u` or the stale-image prompt) now removes the image it replaced, once nothing names it anymore (each pull used to leave its predecessor behind as an anonymous few hundred megabytes. An image still used by a session or kept by a `build.sh` tag is left alone, because cleaning up is no excuse for pulling the rug from under a running agent)
+
+## 0.3.1 - 2026-12-20
+
+### Added
+- `configs/SLOPENV.md`, the default agent instructions, seeded into `~/.slopenv/AGENTS.md` by `install.sh` when you have none (agents kept waking up in the container and trying `sudo apk add python3` like it was their first day on the job. The file now tells them where they are, that the project is the only host directory they get, that root, capabilities and `apk` are off the table, and that toolchains come from `mise use`. An existing `~/.slopenv/AGENTS.md` is never overwritten, because your house rules outrank ours)
+- `bin/slopenv -i <file>` injects one instructions file into every agent, `~/.slopenv/AGENTS.md` by default (because writing "do not push, do not commit, do not touch my dotfiles" in every project is how you find out you forgot one project. The file is mounted read-only and linked to `~/.claude/CLAUDE.md` or `~/.config/opencode/AGENTS.md` at startup, so the agent reads the rules and cannot edit them. A missing default file is skipped quietly, and a missing `-i` file is an error. With persistence on, the link replaces any hand-written file of the same name in `~/.slopenv/agents/<agent>/`. `-x` runs now go through the same small startup script as everyone else, so they get the rules too)
+
+## 0.3.0 - 2026-12-20
+
+### Changed
+- `base/Dockerfile` adds `mise` instead of `python3` (the core image no longer picks a favourite language for the agents. They now run `mise use python@3.12`, or `node`, or whatever this week's framework demands, and download it themselves, like grown-ups. Shims are on `PATH`, prompts are off, and project `mise.toml` files are trusted, because the agent was going to run that code anyway. Toolchains land in `~/.slopenv/mise`, shared by every agent, so Python is downloaded once instead of every session. `-x` makes them forget, as usual. The `python3` package that shipped in 0.2.1 lasted less than a month, which is still longer than most JavaScript frameworks, and nobody will miss it)
+
+## 0.2.1 - 2026-11-25
+
+### Added
+- `base/Dockerfile` adds `python3` (agents can now write a 40-line script to do what `jq` did in one. No pip: Alpine considers the system Python externally managed, and so do we)
+
+## 0.2.0 - 2026-11-15
+
+### Added
+- `bin/slopenv` and `build.sh` use podman when the host has a working one, and docker otherwise (no daemon, no root, no group to be added to: the sandbox for untrusted robots finally stops requiring a root-owned socket. Rootless podman gets `--userns=keep-id` so the agent can write to the project it was asked to edit, and `--security-opt label=disable` so SELinux lets the mounts through without relabeling your files. A podman that is installed but broken falls back to docker with a warning. `SLOPENV_RUNTIME=podman|docker` overrides the guess, and the workflows set it to `docker`, because the runners ship both and one image store per pipeline is plenty. The two runtimes share no images, so switching means rebuilding or pulling again. Docker behaves exactly as before, daemon nagging included)
+- `.github/workflows/weekly.yml` rebuilds and pushes every image each Sunday, and can be run by hand (the agents re-run their upstream installers on every build, so a week-old image is a fossil, and `:latest` now has a pulse. Packages still start private and must be made public by hand, because GitHub enjoys making you click things twice)
+
+## 0.1.5 - 2026-11-03
+
+### Added
+- `bin/slopenv` drops every Linux capability, sets `no-new-privileges` and caps the container at 512 processes (agents were running with the default capability set, which is a generous amount of power for a program that mostly edits Markdown. Agents do not need root tricks, so they no longer get them)
+
+### Changed
 - `bin/slopenv -u` stamps each agent image separately (`~/.slopenv/.last-update-<agent>` instead of one file shared by everyone, and hidden as a dotfile so the directory stays tidy for people who only ever wanted to look at their agents. Pulling `opencode` used to quietly reset the clock for `claude-code`, which is the kind of teamwork nobody asked for. The old `~/.slopenv/last-update*` files are ignored, so expect one extra nag per agent after upgrading. Consider it a reminder that the stale clock was never your friend)
 
 ## 0.1.4 - 2026-10-29
