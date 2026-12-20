@@ -72,6 +72,15 @@ By default, slopenv persists agent configuration in the current user's home dire
 
 The core image ships no language runtime, only [mise](https://mise.jdx.dev). Agents install what they need (`mise use -g python@3.12`, `mise use -g node@lts`) and the shims are already on `PATH`. With persistence on, installed toolchains live in `~/.slopenv/mise/`, shared by all agents, so the next run does not download Python again. With `-x`, they die with the container.
 
+Dependency caches get the same treatment. A short whitelist of home folders is kept in `~/.slopenv/home/<dir>/` and mounted at `~/<dir>` in the container, shared by all agents:
+
+- Clojure/JVM: `.m2`, `.gitlibs`, `.clojure`, `.lein`, `.gradle`
+- Node: `.npm`
+- Rust: `.cargo`
+- Go: `go`
+
+So the second `clojure -P` no longer downloads half of Maven Central again, which Maven Central probably appreciates more than you do. `-x` turns them off with everything else. The whitelist is `PERSIST_HOME_DIRS` at the top of `bin/slopenv`: add a name, and it is persisted from the next launch. Top-level names only. A nested path like `.cache/foo` would make the runtime create `~/.cache` as root, and the agent would then trip over it.
+
 ### Agent instructions
 
 Write your house rules once in `~/.slopenv/AGENTS.md` and every agent, in every project, gets them. Point `-i` at another file to use that instead. The default is optional and skipped quietly when missing. A file passed with `-i` that does not exist is an error, since you asked for it.

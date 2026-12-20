@@ -17,6 +17,7 @@ You are running inside **slopenv**, a sandbox built because nobody trusts you wi
 - Nothing survives the container except:
   - the project directory,
   - `/workspace/.mise` (toolchains, when persistence is on),
+  - the dependency caches `~/.m2`, `~/.gitlibs`, `~/.clojure`, `~/.lein`, `~/.npm`, `~/.cargo`, `~/.gradle` and `~/go` (when persistence is on), so leave them where the tools put them,
   - your own agent config (when persistence is on).
   Anything else you write disappears on exit. With `slopenv -x`, even the toolchains and config go.
 - This file is mounted read-only. Do not edit it, copy it into the project, or "improve" it.

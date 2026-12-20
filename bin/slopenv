@@ -7,6 +7,10 @@ update=0
 instructions=""
 instructions_default="${HOME}/.slopenv/AGENTS.md"
 AVAILABLE_AGENTS="opencode claude-code"
+# Home folders kept between sessions, shared by every agent: dependency caches.
+# Top-level names only: a nested mount (.cache/foo) makes the runtime create
+# its parent as root, and the agent's startup mkdir then fails
+PERSIST_HOME_DIRS=".m2 .gitlibs .clojure .lein .npm .cargo .gradle go"
 # Replaced by build.sh in dist/slopenv, the copy a release ships
 SLOPENV_VERSION=""
 
@@ -333,6 +337,10 @@ if [ "$use_persistence" -eq 1 ]; then
   persist_dir="$persist_base/agents/${agent}"
   # mise toolchains are shared by every agent
   mkdir -p "$persist_base/mise"
+  # Created here, owned by the user, so the runtime never makes them as root
+  for d in $PERSIST_HOME_DIRS; do
+    mkdir -p "$persist_base/home/$d"
+  done
 fi
 
 run_args=(
@@ -352,6 +360,9 @@ run_args=(
 if [ -n "$persist_dir" ]; then
   run_args+=(-v "$persist_dir:/workspace/.agent-persist")
   run_args+=(-v "$persist_base/mise:/workspace/.mise")
+  for d in $PERSIST_HOME_DIRS; do
+    run_args+=(-v "$persist_base/home/$d:/workspace/$d")
+  done
 fi
 
 # Mounted as a file at the top of $HOME, not at the agent's own path: claude's
