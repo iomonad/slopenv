@@ -24,8 +24,8 @@ If the install directory isn't in your `PATH`, add it to your shell rc as sugges
 Run an agent in a sandboxed environment:
 
 ```bash
-slopenv [-a agent] [-i file] [-x] [-l] [-L] [-u] [-v] [directory]
-# or from repo: ./bin/slopenv [-a agent] [-i file] [-x] [-l] [-L] [-u] [-v] [directory]
+slopenv [-a agent] [-i file] [-x] [-l] [-L] [-p] [-u] [-v] [directory]
+# or from repo: ./bin/slopenv [-a agent] [-i file] [-x] [-l] [-L] [-p] [-u] [-v] [directory]
 ```
 
 - `-a agent` - Agent type to use (default: `opencode`). See [Available Agents](#available-agents).
@@ -33,6 +33,7 @@ slopenv [-a agent] [-i file] [-x] [-l] [-L] [-u] [-v] [directory]
 - `-x` - Disable persistence (by default, agent configuration is persisted)
 - `-l` - List available agents
 - `-L` - List active sessions with their uptime
+- `-p` - Prune old slopenv images, keeping `:latest`. See [Disk usage](#disk-usage).
 - `-u` - Pull the agent image before starting it
 - `-v` - Show the version: the release tag for a built script, the commit hash when run from the repo, `unknown` otherwise
 - `[directory]` - Working directory to mount (default: current directory)
@@ -55,6 +56,15 @@ Podman and docker do not share images. Whatever you built or pulled with one doe
 ### Image refresh
 
 Agent images are built by the release workflow and pulled from `ghcr.io` on request. The time of the last successful pull is kept per agent in `~/.slopenv/.last-update-<agent>` (so pulling `opencode` says nothing about `claude-code`). Pass `-u` to pull the image before starting. Without `-u`, if that file is missing, unreadable or older than 5 days, `slopenv` asks whether to pull now when run from a terminal, and only warns otherwise. Saying no, or a failed pull, never blocks the launch: the local image is used instead.
+
+### Disk usage
+
+Every pull of a new `:latest` and every run of `build.sh` leaves the previous image behind. With agent images weighing hundreds of megabytes and the weekly rebuild changing them every week, your disk was slowly turning into a museum of fossilised agents.
+
+- After a successful pull, `slopenv` removes the image the pull replaced, but only if nothing names it anymore. If a running session or a `:<commit>` tag from `build.sh` still uses it, it is left alone.
+- `slopenv -p` removes the rest: every `ghcr.io/iomonad/slopenv/*` image not tagged `:latest` (the `:<commit>` tags `build.sh` keeps adding), plus untagged images carrying the `io.slopenv.image` label that `base/Dockerfile` sets. It prints what it removed and what it kept.
+
+`-p` never forces anything. `:latest` stays, images used by a container stay, and images that are not slopenv's (including your own images built `FROM` the core) stay. Only the runtime `slopenv` picks is cleaned: podman and docker each keep their own stash, so set `SLOPENV_RUNTIME` and run it again for the other one.
 
 ### Persistence
 

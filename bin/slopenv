@@ -11,9 +11,13 @@ AVAILABLE_AGENTS="opencode claude-code"
 SLOPENV_VERSION=""
 
 usage() {
-  echo "Usage: $(basename "$0") [-a agent] [-i file] [-x] [-l] [-L] [-u] [-v] [directory]" >&2
+  echo "Usage: $(basename "$0") [-a agent] [-i file] [-x] [-l] [-L] [-p] [-u] [-v] [directory]" >&2
   exit 1
 }
+
+# What makes an image ours: the registry path, or the label base/Dockerfile sets
+IMAGE_PREFIX="ghcr.io/iomonad/slopenv/"
+IMAGE_LABEL="io.slopenv.image"
 
 # Epoch of the last successful image pull, one file per agent
 update_stamp() {
@@ -150,11 +154,63 @@ list_sessions() {
   done
 }
 
-# Pull the agent image, refreshing that agent's stamp on success. Failure is a warning, not a blocker
+# Remove every slopenv image except :latest. Untagged leftovers go by ID, the
+# rest by name. Never -f: an image a container still uses stays where it is
+prune_images() {
+  tab="$(printf '\t')"
+  all="$("$runtime" images --format '{{.ID}}\t{{.Repository}}\t{{.Tag}}')" || exit 1
+  labelled=" $("$runtime" images --filter "label=$IMAGE_LABEL" --format '{{.ID}}' | tr '\n' ' ') "
+
+  # IDs behind a :latest are off limits, whatever other names they carry
+  keep=" "
+  while IFS="$tab" read -r id repo tag; do
+    case "$repo:$tag" in
+      "$IMAGE_PREFIX"*:latest) keep="$keep$id " ;;
+    esac
+  done <<< "$all"
+
+  pruned=0
+  seen=" "
+  while IFS="$tab" read -r id repo tag; do
+    [ -n "$id" ] || continue
+    case "$keep" in *" $id "*) continue ;; esac
+    case "$repo" in
+      "$IMAGE_PREFIX"*)
+        if [ "$tag" = "<none>" ]; then ref="$id"; else ref="$repo:$tag"; fi
+        ;;
+      "<none>")
+        # Nameless images are only ours when they carry the label
+        case "$labelled" in *" $id "*) ref="$id" ;; *) continue ;; esac
+        ;;
+      *)
+        continue
+        ;;
+    esac
+    case "$seen" in *" $ref "*) continue ;; esac
+    seen="$seen$ref "
+    pruned=1
+    if "$runtime" rmi "$ref" >/dev/null 2>&1; then
+      echo "removed $ref"
+    else
+      echo "kept $ref (in use)"
+    fi
+  done <<< "$all"
+
+  [ "$pruned" -eq 1 ] || echo "Nothing to prune"
+}
+
+# Pull the agent image, refreshing that agent's stamp on success. Failure is a warning, not a blocker.
+# The image a pull replaces is removed when nothing names it anymore
 pull_image() {
+  old_id="$("$runtime" image inspect --format '{{.Id}}' "$1" 2>/dev/null)"
   if ! "$runtime" pull "$1"; then
     echo "Warning: could not pull $1, continuing with the local image" >&2
     return 1
+  fi
+  new_id="$("$runtime" image inspect --format '{{.Id}}' "$1" 2>/dev/null)"
+  if [ -n "$old_id" ] && [ "$old_id" != "$new_id" ] &&
+     [ "$("$runtime" image inspect --format '{{len .RepoTags}}' "$old_id" 2>/dev/null)" = "0" ]; then
+    "$runtime" rmi "$old_id" >/dev/null 2>&1 || true
   fi
   stamp_file="$(update_stamp "$2")"
   mkdir -p "$(dirname "$stamp_file")"
@@ -172,7 +228,7 @@ image_is_stale() {
   [ $(( $(date +%s) - 10#$stamp )) -gt "$UPDATE_MAX_AGE" ]
 }
 
-while getopts "a:i:xlLhvu" opt; do
+while getopts "a:i:xlLphvu" opt; do
   case "$opt" in
     a)
       agent="$OPTARG"
@@ -190,6 +246,11 @@ while getopts "a:i:xlLhvu" opt; do
     L)
       select_runtime
       list_sessions
+      exit 0
+      ;;
+    p)
+      select_runtime
+      prune_images
       exit 0
       ;;
     v)
