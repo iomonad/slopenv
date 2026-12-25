@@ -94,7 +94,7 @@ The project's own `AGENTS.md`/`CLAUDE.md` is still read on top of it. Read-only 
 
 With persistence on, those paths sit inside `~/.slopenv/agents/<agent>/`. A hand-written `CLAUDE.md` or `AGENTS.md` you left there gets replaced by the link, so move its contents into `~/.slopenv/AGENTS.md`. When there is no file to inject, the link from an earlier run is removed and your own files are left alone.
 
-`install.sh` seeds `~/.slopenv/AGENTS.md` from [`configs/SLOPENV.md`](configs/SLOPENV.md) when you have none: a short briefing telling the agent it lives in a sandbox, what it cannot do, and to install toolchains with mise instead of hunting for a `sudo` that is not there. An existing file is never overwritten, so edit it freely.
+`install.sh` seeds `~/.slopenv/AGENTS.md` from [`configs/SLOPENV.md`](configs/SLOPENV.md) when you have none: a short briefing telling the agent it lives in a sandbox, what it cannot do, to install toolchains with mise instead of hunting for a `sudo` that is not there, and to start each feature request on its own `feature/snake_case_name` branch instead of redecorating `master`. An existing file is never overwritten, so edit it freely.
 
 ## Agents & Free Tier
 

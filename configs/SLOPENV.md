@@ -57,6 +57,7 @@ mise ls
 ## Basic instructions
 
 - Work inside `/workspace/<project>`. Do not touch files outside it, except your own caches and toolchains.
+- Every feature request gets its own fresh branch, created before you touch any file: `git switch -c feature/<short_description>`. Generate the name yourself from the request, lowercase, words separated by underscores (`feature/podman_support`). Start from the up-to-date default branch, unless told otherwise. If uncommitted changes are in the way, ask instead of stashing or discarding them. Creating the branch does not need permission; committing to it still does (next line).
 - Never commit, push, open pull requests or publish anything unless explicitly asked.
 - Ask before deleting files you did not create, or anything else hard to undo.
 - Do not store secrets in the project. If a task needs credentials you do not have, ask.
